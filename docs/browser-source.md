@@ -95,8 +95,10 @@ You don't need "Interact" — the overlay takes no pointer input.
 ## Configuration
 
 Everything lives at `http://127.0.0.1:8787/config`, which shows a live preview of
-the real overlay at 1920×1080 alongside the controls, plus test buttons for
-simulating a track, toggling pause, jumping progress, and forcing a reconnect.
+the real overlay at 1920×1080 alongside the controls. Choose a sample and click
+**Send test** to try the overlay. Tests and settings reach every connected
+browser source. The sunset scene and transparency grid stay in the preview.
+For a demo isolated from OBS, open `/preview` or double-click `preview.html`.
 
 Settings are written to `config.json` next to the source, created on first save.
 `config.default.json` holds the shipped values and is never modified. Every value
@@ -108,7 +110,7 @@ overlay into a broken state.
 
 ### Timing & behaviour
 - **Show for** — how long the full card stays after a track change.
-- **Show always** — never hide. Ignored when the mini strip is on.
+- **Show always** — keep the full card or mini strip on screen.
 - **Collapse to mini strip** — after the hold, shrink to the compact strip.
 - **Then collapse after** — how long the strip stays before collapsing on to
   `When hiding`. `0` means the strip is the final state.
@@ -121,7 +123,7 @@ overlay into a broken state.
 - **Show title on the badge** — keeps a truncated track title under the mark.
 - **Badge image** — a relative filename (e.g. `assets/logo.png`) to use instead of
   the built-in marks.
-- **Animation speed** — divides every duration and delay. 1× is a ~880 ms reveal.
+- **Animation speed** — at 1× the card opens in about a second.
 - **Stay visible when paused**, **Replay on resume**, **Minimum pause before
   replay** — a long pause can re-announce the track; a brief skip-back shouldn't.
 
@@ -134,8 +136,8 @@ leaving on for browser sources, which routinely put a whole paragraph in the
 artist field.
 
 ### Appearance
-`Accent` / `Secondary accent` · `Derive accents from artwork` · `Panel opacity` ·
-`Blur` · `Scanline intensity` · `CRT noise` · `UI shake` · `Font family`
+`Accent` / `Secondary accent` · `Derive accents from artwork` · `Keep background opaque` ·
+`Panel opacity` · `Scanline intensity` · `CRT noise` · `UI shake` · `Font family`
 
 Accent changes crossfade rather than snap, including artwork-derived ones.
 
@@ -234,6 +236,9 @@ npm test                      unit tests: change detection + config validation
 node test/verify-live.js      end-to-end against a running instance
 ```
 
+Open `/test/overlay.html` on the local server to check layout, marquee travel,
+artwork, and playback transitions in an isolated browser frame.
+
 Tools for looking at the animation, all driving a real browser over the DevTools
 protocol:
 
@@ -262,7 +267,7 @@ which quietly makes every measurement wrong. State classes are `collapsed`,
 
 **The overlay never appears.** Check `/api/health`. If `poller` is `false`, no
 metadata is arriving — see below. If it's `true` but nothing shows, open the config
-page and press "Simulate new track"; if that animates, the pipeline is fine and the
+page and press "Send test". If that animates, the pipeline is fine and the
 issue is metadata.
 
 **An app is playing but Windows doesn't know.** Not every player publishes a media

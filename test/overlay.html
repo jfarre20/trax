@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>TRAX overlay checks</title>
+<style>
+    body { background: #252934; color: white; font: 16px/1.5 monospace; }
+    iframe { border: 0; }
+</style>
+<!-- Open /test/overlay.html on the local TRAX server. The demo frame does not
+     connect to the live socket or send changes to any other browser source. -->
+<iframe width="760" height="220" title="Test overlay"></iframe>
+<pre id="results"></pre>
+<script>
+const frame = document.querySelector('iframe');
+const results = document.getElementById('results');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function check(name, pass) {
+    results.textContent += (pass ? 'PASS ' : 'FAIL ') + name + '\n';
+    if (!pass) throw new Error(name);
+}
+
+async function run() {
+    const w = frame.contentWindow;
+    const $ = selector => w.document.querySelector(selector);
+    const card = $('#card');
+    const send = detail => w.dispatchEvent(new w.CustomEvent('trax', { detail }));
+    const config = await fetch('/config.default.json').then(r => r.json());
+    function configure(patch) {
+        Object.assign(config, patch);
+        send({ type: 'configChanged', config: { ...config } });
+    }
+    const sample = {
+        type: 'trackChanged', trackId: 'one', title: 'A long title for checking the marquee',
+        artist: 'Artist', playbackStatus: 'playing', durationSeconds: 0, positionSeconds: 0
+    };
+    configure({ maxWidth: 200, animSpeed: 4, alwaysVisible: true, showTime: true, position: 'middle-center' });
+    send(sample);
+    await wait(800);
+    const box = card.getBoundingClientRect();
+    check('centred on actual card dimensions', Math.abs(box.left + box.width / 2 - 380) < 1
+        && Math.abs(box.top + box.height / 2 - 110) < 1);
+    check('title fits at minimum width', $('.title-wrap').clientWidth > 75);
+    check('unknown duration hides time and progress', $('body').matches('.no-time.no-progress'));
+    send({ type: 'timeline', positionSeconds: 75, durationSeconds: 240 });
+    send({ ...sample, type: 'state' });
+    await wait(200);
+    check('heartbeat preserves elapsed and hold', $('#elapsed').textContent === '1:15'
+        && card.matches('.hold') && !$('body').matches('.no-time, .no-progress'));
+
+    configure({ compactMode: true, holdSeconds: .5, maxWidth: 300 });
+    await wait(900);
+    const line = $('.title-wrap');
+    check('mini remeasures marquee travel', card.matches('.mini') && line.matches('.scrolling')
+        && parseFloat(line.style.getPropertyValue('--mq')) === $('#title').scrollWidth - line.clientWidth);
+    send({ type: 'hide' });
+    configure({ noise: .12 });
+    check('config resend keeps hidden card hidden', !card.matches('.visible'));
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#00ff60';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    configure({ compactMode: false, artAccent: true, showWhenPaused: true });
+    send({ ...sample, artworkUrl: canvas.toDataURL() });
+    send({ type: 'playbackChanged', playbackStatus: 'paused' });
+    const accent = () => w.document.documentElement.style.getPropertyValue('--accent');
+    await wait(800);
+    check('pause during debounce survives artwork load', $('#kicker-text').textContent === 'PAUSED');
+    check('saturated cover supplies an accent', accent() !== config.accent);
+    send({ ...sample, trackId: 'two' });
+    await wait(800);
+    check('missing cover restores configured colour', accent() === config.accent && !$('.art').matches('.has-image'));
+
+    configure({ alwaysVisible: false, showWhenPaused: false });
+    send({ type: 'playbackChanged', playbackStatus: 'paused' });
+    send({ type: 'playbackChanged', playbackStatus: 'playing', resumedAfterPauseSeconds: 1 });
+    check('short resume skips entrance', card.matches('.hold'));
+    await wait(950);
+    check('short resume still retracts', !card.matches('.visible'));
+    send(sample);
+    send({ type: 'playbackChanged', playbackStatus: 'stopped' });
+    await wait(500);
+    check('stop cancels a queued announcement', !card.matches('.visible'));
+    results.textContent += 'Complete';
+}
+
+frame.onload = () => run().catch(e => { results.textContent += e.stack; });
+frame.src = '/overlay#preview';
+</script>

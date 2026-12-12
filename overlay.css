@@ -60,9 +60,9 @@
     --art: 92px;
 
     /* Panel palette — charcoal gunmetal, silver edges */
-    --panel-a: #23262b;
-    --panel-b: #12141a;
-    --silver: #cfd4db;
+    --panel-a: #222630;
+    --panel-b: #10121a;
+    --silver: #dce1eb;
 }
 
 * { box-sizing: border-box; }
@@ -88,26 +88,26 @@ body {
 #stage {
     position: fixed;
     display: flex;
-    transform: scale(var(--scale));
+    width: max-content;
+    transform: translate(var(--tx, 0), var(--ty, 0)) scale(var(--scale));
     will-change: transform;
 }
 
 /* Anchor + transform-origin per position, set by the position-* class on body */
 body.pos-top-left     #stage { top: var(--oy); left: var(--ox); transform-origin: top left; }
-body.pos-top-center   #stage { top: var(--oy); left: 50%; transform-origin: top center; margin-left: calc(-0.5 * var(--maxw)); justify-content: center; }
+body.pos-top-center   #stage { top: var(--oy); left: 50%; transform-origin: top center; --tx: -50%; }
 body.pos-top-right    #stage { top: var(--oy); right: var(--ox); transform-origin: top right; }
 body.pos-middle-left  #stage { top: 50%; left: var(--ox); transform-origin: left center; }
-body.pos-middle-center #stage { top: 50%; left: 50%; transform-origin: center; margin-left: calc(-0.5 * var(--maxw)); justify-content: center; }
+body.pos-middle-center #stage { top: 50%; left: 50%; transform-origin: center; --tx: -50%; }
 body.pos-middle-right #stage { top: 50%; right: var(--ox); transform-origin: right center; }
 body.pos-bottom-left  #stage { bottom: var(--oy); left: var(--ox); transform-origin: bottom left; }
-body.pos-bottom-center #stage { bottom: var(--oy); left: 50%; transform-origin: bottom center; margin-left: calc(-0.5 * var(--maxw)); justify-content: center; }
+body.pos-bottom-center #stage { bottom: var(--oy); left: 50%; transform-origin: bottom center; --tx: -50%; }
 body.pos-bottom-right #stage { bottom: var(--oy); right: var(--ox); transform-origin: bottom right; }
 
-/* Middle rows need a half-height nudge; scale() would distort a translate here,
-   so it goes on #card's wrapper margin instead of #stage's transform. */
+/* Translate by the actual card size before scaling around its anchor. */
 body.pos-middle-left #stage,
 body.pos-middle-center #stage,
-body.pos-middle-right #stage { margin-top: -75px; }
+body.pos-middle-right #stage { --ty: -50%; }
 
 /* Right-anchored positions read better with the card flowing right-to-left */
 body.pos-top-right #card,
@@ -136,12 +136,14 @@ body.pos-bottom-right #card { flex-direction: row-reverse; }
     transform: translateX(-14px);
 }
 
-.eq i {
+.eq i, .m-eq i {
     display: block;
     width: 5px;
     height: 10px;
-    background: linear-gradient(to top, var(--accent2), var(--accent));
-    box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
+    background:
+        repeating-linear-gradient(to top, transparent 0 4px, rgba(0,0,0,.45) 4px 5px),
+        linear-gradient(to top, var(--accent2), var(--accent) 78%);
+    box-shadow: inset 0 2px rgba(255,255,255,.8), 0 1px 3px #000;
     transform-origin: bottom;
 }
 
@@ -161,7 +163,11 @@ body.pos-bottom-right #card { flex-direction: row-reverse; }
 body.audio-reactive .eq i { animation: none; }
 
 /* Paused: bars freeze low and desaturate */
-body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(0.25); }
+body.paused #card .eq i, body.paused #card .m-eq i {
+    animation: none;
+    height: 7px !important;
+    filter: saturate(.25);
+}
 
 /* --------------------------------------------------------------------- .body */
 .body {
@@ -179,15 +185,15 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
    polygon's top-left vertex is inset by the full slant, so a narrower box makes
    that vertex land outside it and the blade renders as a tapered sliver. */
 .edge {
-    --edge-w: 8px;
+    --edge-w: 11px;
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 5px;
+    left: 7px;
     width: calc(var(--slant) + var(--edge-w));
-    background: linear-gradient(to bottom, var(--accent), var(--accent2));
-    clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
-    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 60%, transparent));
+    background: linear-gradient(to bottom, #fff 0, var(--accent) 5%, var(--accent2));
+    clip-path: polygon(var(--slant) 0, calc(var(--slant) + 2px) 0, 2px 100%, 5px 100%,
+        calc(var(--slant) + 5px) 0, 100% 0, var(--edge-w) 100%, 0 100%);
     transform: scaleY(0);
     transform-origin: bottom;
 }
@@ -208,15 +214,24 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     /* Deliberately no backdrop-filter. See the note on --blur in :root. */
 }
 
-/* Glossy top highlight — the early-2000s wet-plastic read */
+/* Keep the colour wash under the text. Opacity on a separate layer also
+   works with artwork colours on OBS 30, which lacks color-mix(). */
+.plate::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(109deg, var(--accent) 0%, transparent 46%, transparent 85%, var(--accent2));
+    opacity: .24;
+}
+
 .gloss {
     position: absolute;
     inset: 0 0 auto 0;
-    height: 46%;
+    height: 100%;
+    border-bottom: 1px solid rgba(255,255,255,.26);
     background: linear-gradient(to bottom,
-        rgba(255, 255, 255, 0.16),
-        rgba(255, 255, 255, 0.05) 60%,
-        transparent);
+        rgba(255,255,255,.13),
+        transparent 36%, transparent 84%, rgba(0,0,0,.3));
     pointer-events: none;
 }
 
@@ -224,9 +239,9 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
 .hatch {
     position: absolute;
     inset: 0;
-    background: repeating-linear-gradient(115deg,
-        rgba(255, 255, 255, 0.035) 0 1px,
-        transparent 1px 7px);
+    background: repeating-linear-gradient(110deg,
+        rgba(255,255,255,.045) 0 1px, transparent 1px 6px);
+    -webkit-mask-image: linear-gradient(to right, #000, transparent 48%, #000);
     pointer-events: none;
 }
 
@@ -266,12 +281,12 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
 .race-rail::after {
     content: "";
     position: absolute;
-    top: 7px;
-    right: 19px;
-    width: 36px;
-    height: 6px;
-    opacity: .6;
-    background: repeating-linear-gradient(115deg, transparent 0 5px, var(--accent) 5px 8px);
+    right: 7px;
+    width: 42px;
+    height: 9px;
+    transform: skewX(-24deg);
+    background: linear-gradient(to left, var(--accent) 0 15px, transparent 15px 19px,
+        var(--accent) 19px 27px, transparent 27px 31px, var(--accent2) 31px 36px);
 }
 .art::after {
     content: "";
@@ -311,8 +326,8 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     97%, 100% { opacity: 0; transform: translateX(110%); }
 }
 @keyframes signal-pulse {
-    0%, 100% { opacity: .5; transform: rotate(45deg) scale(.8); }
-    45% { opacity: 1; transform: rotate(45deg) scale(1); }
+    0%, 100% { opacity: .72; }
+    45% { opacity: 1; }
 }
 @keyframes art-lock {
     0% { opacity: 0; transform: translateX(-24px) rotate(-9deg) scale(1.16); }
@@ -365,6 +380,20 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     z-index: 2;
 }
 
+/* At OBS's 200px minimum the normal frame and cover alone take 211px. */
+body.narrow #card:not(.mini) .body {
+    --art: clamp(40px, calc(var(--maxw) - 170px), 70px);
+    --slant: 14px;
+}
+body.narrow .edge { left: 1px; }
+body.narrow .plate { padding: 12px 20px 10px 16px; }
+body.narrow .content { gap: 8px; }
+body.narrow .kicker { font-size: 10px; letter-spacing: .06em; }
+body.narrow .title { font-size: 24px; }
+body.narrow .artist { font-size: 16px; }
+body.narrow .foot-row { font-size: 10px; }
+body.narrow .race-rail::after { height: 6px; }
+
 /* ----------------------------------------------------------------- album art */
 .art {
     position: relative;
@@ -396,12 +425,7 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
 .art-fallback {
     position: absolute;
     inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(var(--art) * 0.42);
-    color: rgba(255, 255, 255, 0.5);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+    transition: opacity 320ms ease;
 }
 .art.has-image .art-fallback { opacity: 0; }
 
@@ -423,23 +447,26 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.22em;
+    letter-spacing: 0.18em;
     text-transform: uppercase;
-    color: var(--accent);
-    text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
-    margin-bottom: 2px;
+    white-space: nowrap;
+    color: #fff;
+    text-shadow: 0 1px 3px #000;
+    margin-bottom: 4px;
     opacity: 0;
     transform: translateX(-10px);
 }
 
 .kicker-dot {
-    width: 6px;
-    height: 6px;
+    flex: 0 0 9px;
+    height: 10px;
     background: var(--accent);
-    transform: rotate(45deg);
-    box-shadow: 0 0 8px var(--accent);
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+body.paused .kicker-dot {
+    clip-path: polygon(0 0, 33% 0, 33% 100%, 67% 100%, 67% 0, 100% 0, 100% 100%, 0 100%);
 }
 
 /* Marquee scaffolding, shared by title / artist / album.
@@ -450,11 +477,12 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
 .mq-track { display: block; }
 
 .mq-wrap.scrolling > .mq-track {
-    display: inline-block;
     width: max-content;
     /* alternate: scroll out, hold, scroll back — a one-way loop that snaps to the
        start reads as a glitch on stream. */
     animation: marquee var(--mq-dur, 9s) ease-in-out infinite alternate;
+    /* Let the title wipe finish before the first word starts moving. */
+    animation-delay: calc(760ms / var(--spd));
 }
 
 @keyframes marquee {
@@ -471,15 +499,14 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     font-size: 34px;
     font-weight: 700;
     line-height: 1.06;
-    letter-spacing: 0.005em;
+    letter-spacing: 0.015em;
     color: #fff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     /* Subtle CRT bloom on the brightest element */
     text-shadow:
-        0 0 1px rgba(255, 255, 255, 0.9),
-        0 0 14px rgba(255, 255, 255, 0.28),
+        0 0 10px rgba(255, 255, 255, 0.18),
         0 2px 0 rgba(0, 0, 0, 0.55);
     transform: translateX(-20px);
 }
@@ -511,7 +538,7 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     font-size: 12px;
     font-weight: 500;
     letter-spacing: 0.06em;
-    color: rgba(207, 212, 219, 0.62);
+    color: #adb4c3;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -528,8 +555,8 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
 
 .bar {
     position: relative;
-    height: 3px;
-    background: rgba(255, 255, 255, 0.16);
+    height: 4px;
+    background: rgba(255,255,255,.18);
     overflow: hidden;
     transform: scaleX(0);
     transform-origin: left;
@@ -540,10 +567,9 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     inset: 0 auto 0 0;
     width: 0%;
     background: linear-gradient(to right, var(--accent2), var(--accent));
-    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 80%, transparent);
-    /* Position updates land ~5 s apart and are interpolated in JS every frame;
-       a short transition smooths the correction when a sync arrives. */
-    transition: width 200ms linear;
+    box-shadow: inset 0 1px rgba(255,255,255,.35);
+    /* Interpolate the 100ms steps between sparse timeline syncs. */
+    transition: width 100ms linear;
 }
 
 .foot-row {
@@ -552,18 +578,19 @@ body.paused .eq i { animation-play-state: paused; height: 7px; filter: saturate(
     justify-content: space-between;
     gap: 12px;
     margin-top: 5px;
-    font-size: 11px;
-    letter-spacing: 0.12em;
+    font-size: 12px;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
     opacity: 0;
 }
 
-.times { color: rgba(255, 255, 255, 0.55); font-variant-numeric: tabular-nums; }
+.times { color: #bbc2cc; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#elapsed { color: white; font-weight: 600; }
 .times-sep { opacity: 0.45; margin: 0 4px; }
 
 .source {
     color: var(--silver);
-    opacity: 0.7;
+    opacity: 0.88;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -578,6 +605,7 @@ body.no-source .source,
 body.no-progress .bar,
 body.no-time .times { display: none; }
 body.no-progress.no-time.no-source .foot { display: none; }
+body.no-time.no-source .foot-row { display: none; }
 
 /* ============================================================== ENTER =====
  * Staged reveal. Delays are authored at --spd:1 and divided by --spd, so
@@ -707,7 +735,7 @@ body.no-progress.no-time.no-source .foot { display: none; }
  * Transitioned rather than keyframed so it can collapse straight from the held
  * card. This is an alternative to the badge — the panel stays, it just shrinks.
  */
-#card.mini { --art: 42px; }
+#card.mini { --art: 42px; --slant: 14px; }
 /* Reserve the full card's height so shrinking lowers the top edge toward the
    existing baseline, including in the plugin's top-anchored source rectangle. */
 #card.mini, #card.collapsed { min-height: var(--full-height, 0px); }
@@ -718,7 +746,9 @@ body.no-progress.no-time.no-source .foot { display: none; }
 #card.collapse-up.mini .body,
 #card.collapse-up.collapsed .badge { align-self: flex-start; }
 #card.mini .badge   { display: none; }
-#card.mini .plate   { padding: 7px 20px 7px 16px; transition: padding calc(300ms / var(--spd)) ease; }
+#card.mini .plate   { padding: 9px 20px 7px 16px; transition: padding calc(300ms / var(--spd)) ease; }
+#card.mini .edge    { left: 1px; }
+#card.mini .race-rail::after { height: 5px; }
 #card.mini .content { gap: 9px; }
 #card.mini .kicker,
 #card.mini .album,
@@ -727,10 +757,15 @@ body.no-progress.no-time.no-source .foot { display: none; }
 #card.mini .artist  { font-size: 13px; transition: font-size calc(300ms / var(--spd)) ease; }
 #card.mini .foot    { margin-top: 5px; }
 #card.mini .art     { transition: width calc(300ms / var(--spd)) ease, height calc(300ms / var(--spd)) ease; }
-#card.mini .eq      { padding-bottom: 8px; }
+#card.mini .eq      { padding-bottom: 8px; align-self: flex-end; }
+#card.collapse-up.mini .eq { align-self: flex-start; padding-top: 12px; height: 52px; }
 #card.mini .eq i    { width: 3px; }
-#card.mini .scan,
-#card.mini .noise   { opacity: calc(var(--scan) * 0.5); }
+#card.mini .scan    { opacity: calc(var(--scan) * 0.5); }
+#card.mini .noise   { opacity: calc(var(--noise) * 0.5); }
+#card.mini .bar     { height: 2px; }
+#card.mini .foot-row { font-size: 10px; }
+body.no-source #card.mini .foot-row,
+body.no-source.no-progress #card.mini .foot { display: none; }
 
 /* Mini is a resting state, so it has to supply the settled values itself — the
    .hold rules are not applied here, and without these the elements fall back to
@@ -789,7 +824,6 @@ body.no-progress.no-time.no-source .foot { display: none; }
     width: calc(var(--slant) + 7px);
     background: linear-gradient(to bottom, var(--accent), var(--accent2));
     clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
-    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 55%, transparent));
 }
 .badge-row::before { left: 0; }
 .badge-row::after  { left: 15px; opacity: 0.75; }
@@ -850,11 +884,11 @@ body.no-progress.no-time.no-source .foot { display: none; }
 #card.collapsed .eq { display: none; }
 
 /* The mark row reserves space on the left for the two slashes. */
-.badge-row { padding-left: 46px; min-height: 34px; }
+.badge-row { padding-left: 46px; min-height: 52px; }
 
 /* Track title beneath the mark, truncated. Off by default via body.no-badge-title. */
 .badge-title {
-    max-width: 230px;
+    max-width: min(230px, var(--maxw));
     margin-top: 7px;
     padding-left: 4px;
     font-size: 15px;
@@ -864,7 +898,7 @@ body.no-progress.no-time.no-source .foot { display: none; }
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+    text-shadow: 0 1px 2px #000, 0 0 5px #000;
 }
 body.no-badge-title .badge-title { display: none; }
 
@@ -910,7 +944,7 @@ body.no-badge-title .badge-title { display: none; }
     transition: opacity calc(520ms / var(--spd)) ease-in-out,
                 transform calc(520ms / var(--spd)) cubic-bezier(.34,1.4,.64,1);
     overflow: visible;
-    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 55%, transparent));
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.65));
 }
 .badge-mark.on { opacity: 1; transform: scale(1); }
 
@@ -939,14 +973,6 @@ body.paused .badge-mark .wave { animation-play-state: paused; opacity: 0.3; }
     align-items: flex-end;
     justify-content: flex-start;
     gap: 3px;               /* same as .eq, so the hand-off is pixel-identical */
-}
-.m-eq i {
-    display: block;
-    width: 5px;
-    height: 8px;
-    background: linear-gradient(to top, var(--accent2), var(--accent));
-    box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
-    transform-origin: bottom;
 }
 .m-eq i:nth-child(1) { animation: eqbar 620ms  -80ms  infinite ease-in-out alternate; }
 .m-eq i:nth-child(2) { animation: eqbar 480ms  -260ms infinite ease-in-out alternate; }
@@ -991,4 +1017,5 @@ body.paused #card .kicker-dot { animation-play-state: paused; }
     #card .eq i, #card .m-eq i, #card .noise, #card .wave,
     #card .kicker-dot, #card .mq-track { animation: none !important; }
     #card .panel-sweep, #card .speed-lines { display: none; }
+    #card .mq-track { width: auto; }
 }

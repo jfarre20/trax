@@ -15,7 +15,6 @@
     // ---------------------------------------------------------------- elements
     const body = document.body;
     const card = document.getElementById('card');
-    const stage = document.getElementById('stage');
     const artBox = document.querySelector('.art');
     const artLayers = Array.prototype.slice.call(document.querySelectorAll('.art-layer'));
     const elTitle = document.getElementById('title');
@@ -28,6 +27,7 @@
     const elElapsed = document.getElementById('elapsed');
     const elTotal = document.getElementById('total');
     const elBadgeTitle = document.getElementById('badge-title');
+    const elKicker = document.getElementById('kicker-text');
     const elDebug = document.getElementById('debug');
 
     // Animation lengths must match overlay.css. Kept here as the authored
@@ -52,7 +52,8 @@
     let holdTimer = null;
     let phaseTimer = null;
     let artIndex = 0;
-    let derivedAccent = null;   // accents pulled from the current artwork, if any
+    let artwork = null;
+    let derivedAccent = null;
     let wsRef = null;
     let backoff = 1000;
     let connected = false;
@@ -60,11 +61,10 @@
 
     // Progress interpolation anchor
     let sync = { position: 0, duration: 0, at: 0, playing: false };
-    let rafId = 0;
+    let progressTimer = null;
 
     // -------------------------------------------------------------- utilities
     function clearTimers() {
-        clearTimeout(settleTimer); settleTimer = null;
         clearTimeout(holdTimer); holdTimer = null;
         clearTimeout(phaseTimer); phaseTimer = null;
         clearTimeout(badgeTimer); badgeTimer = null;
@@ -104,29 +104,34 @@
     /** Scroll a line only when it genuinely overflows its wrapper. */
     function applyMarquee(el) {
         const wrap = wrapOf(el);
-        if (!wrap) return;
-        wrap.classList.remove('scrolling');
-        wrap.style.removeProperty('--mq');
-        wrap.style.removeProperty('--mq-dur');
-        if (!config.marquee) return;
-
         const overflow = el.scrollWidth - wrap.clientWidth;
-        if (overflow > 4) {
+        const scroll = config && config.marquee && wrap.clientWidth > 0 && overflow > 4;
+        wrap.classList.toggle('scrolling', !!scroll);
+        if (scroll) {
             wrap.style.setProperty('--mq', overflow + 'px');
             // Constant scroll rate so a very long line is not faster than a
             // slightly-too-long one, plus the held pauses at each end.
             wrap.style.setProperty('--mq-dur', Math.max(5, overflow / 55 + 3).toFixed(1) + 's');
-            wrap.classList.add('scrolling');
+        } else {
+            wrap.style.removeProperty('--mq');
+            wrap.style.removeProperty('--mq-dur');
         }
     }
 
+    // Compact mode animates both the available space and the font size.
+    // Measure in layout pixels so OBS scaling cannot change the travel distance.
+    const lines = [elTitle, elArtist, elAlbum];
+    const measureLines = () => lines.forEach(applyMarquee);
+    const lineObserver = new ResizeObserver(measureLines);
+    lines.forEach((line) => lineObserver.observe(wrapOf(line)));
+
     // ----------------------------------------------------------------- config
     function applyConfig(next) {
+        const previous = config;
         config = next;
         const root = document.documentElement.style;
 
-        root.setProperty('--accent', config.accent);
-        root.setProperty('--accent2', config.accent2);
+        applyAccent();
         root.setProperty('--panel-op', String(config.panelOpacity));
         // Older saved configs do not have this checkbox yet; default it on.
         root.setProperty('--plate-op', config.opaqueBackground === false ? String(config.panelOpacity) : '1');
@@ -142,16 +147,10 @@
         root.setProperty('--oy', config.offsetY + 'px');
         root.setProperty('--badge-drop', config.badgeDropY + 'px');
 
-        // Re-apply the artwork-derived accent after the configured one, so saving
-        // a setting mid-track does not revert the colour.
-        if (config.artAccent && derivedAccent) {
-            root.setProperty('--accent', derivedAccent.accent);
-            root.setProperty('--accent2', derivedAccent.accent2);
-        }
-
         // Position class
         body.className = body.className.replace(/\bpos-[\w-]+/g, '').trim();
         body.classList.add('pos-' + config.position);
+        body.classList.toggle('narrow', config.maxWidth < 330);
         card.classList.toggle('collapse-up', config.collapseDirection === 'up');
 
         // Text case
@@ -161,43 +160,36 @@
         body.classList.toggle('no-art', !config.showArt);
         body.classList.toggle('no-artist', !config.showArtist);
         body.classList.toggle('no-album', !config.showAlbum);
-        body.classList.toggle('no-source', !config.showSource);
-        body.classList.toggle('no-progress', !config.showProgress);
-        body.classList.toggle('no-time', !config.showTime);
         body.classList.toggle('debug', !!config.debug);
         body.classList.toggle('no-badge-title', !config.badgeTitle);
 
         // A custom badge image, if configured, replaces the built-in marks.
         // The path is validated server-side as a safe relative filename.
-        if (config.logoUrl) badgeMarks.img.src = config.logoUrl;
-        else badgeMarks.img.removeAttribute('src');
-        setBadgeMark();
+        if (!previous || config.logoUrl !== previous.logoUrl || config.badgeMark !== previous.badgeMark) {
+            if (config.logoUrl) badgeMarks.img.src = config.logoUrl;
+            else badgeMarks.img.removeAttribute('src');
+            setBadgeMark();
+        }
 
         // Re-render the current track so truncation / marquee / case changes and
         // the mini-vs-full resting state take effect immediately.
         if (track) {
             render(track);
 
-            // Only reshape the card when it is at rest — interrupting a running
-            // sequence would strand half-finished animations.
-            const animating = card.classList.contains('intro') || card.classList.contains('enter')
-                || card.classList.contains('exit') || card.classList.contains('exit-logo');
-
-            if (!animating) {
-                if (config.compactMode) {
-                    // Mini and the badge hide each other's elements, so a leftover
-                    // badge state here would leave nothing on screen at all.
-                    clearTimeout(badgeTimer); badgeTimer = null;
-                    card.classList.remove('hold', 'badge', 'badge-cycle', 'word-on', 'badge-dropped');
-                    card.classList.add('mini');
-                    show();
-                } else if (card.classList.contains('mini')) {
-                    card.classList.remove('mini');
-                    card.classList.add('hold');
-                    show();
-                }
+            // OBS resends the whole config during startup. Only actual timing
+            // changes should interrupt a hold or a timed mini strip.
+            const timingChanged = ['alwaysVisible', 'compactMode', 'holdSeconds', 'miniSeconds']
+                .some((key) => previous[key] !== config[key]);
+            const pin = config.alwaysVisible && !previous.alwaysVisible && (sync.playing || config.showWhenPaused);
+            if (timingChanged && card.matches('.hold, .mini')) {
+                rest(config.compactMode && card.classList.contains('mini'));
+            } else if (pin && !card.matches('.intro, .enter')) {
+                rest(false);
             }
-            if (config.alwaysVisible && !card.classList.contains('collapsed')) show();
+            if (!sync.playing && previous.showWhenPaused !== config.showWhenPaused) {
+                if (config.showWhenPaused) rest(false);
+                else hide();
+            }
         }
         debug();
     }
@@ -212,17 +204,28 @@
                 || /^data:image\/(png|jpe?g|webp|gif|bmp);base64,[A-Za-z0-9+/=]+$/.test(url));
             if (!ok) return resolve(null);
             const img = new Image();
-            img.onload = () => resolve(img.src);
+            img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
             img.src = url;
         });
     }
 
-    function setArt(src) {
-        if (!src) {
+    function applyAccent() {
+        if (config.artAccent && artwork && !derivedAccent) derivedAccent = deriveAccent(artwork);
+        const colours = (config.artAccent && derivedAccent) || config;
+        document.documentElement.style.setProperty('--accent', colours.accent);
+        document.documentElement.style.setProperty('--accent2', colours.accent2);
+    }
+
+    function setArt(img) {
+        // Sample the decoded image. A freshly assigned DOM layer may still
+        // contain the previous cover until its next paint.
+        artwork = img;
+        derivedAccent = null;
+        applyAccent();
+        if (!img) {
             artLayers.forEach((l) => l.classList.remove('shown'));
             artBox.classList.remove('has-image');
-            derivedAccent = null;
             return;
         }
         // Alternate layers so the outgoing image fades under the incoming one.
@@ -230,12 +233,10 @@
         const outgoing = artLayers[(artIndex + 1) % artLayers.length];
         artIndex++;
 
-        incoming.src = src;
+        incoming.src = img.src;
         incoming.classList.add('shown');
         outgoing.classList.remove('shown');
         artBox.classList.add('has-image');
-
-        if (config && config.artAccent) deriveAccent(incoming);
     }
 
     /** Pull a usable accent from the artwork: the most colourful pixel of a
@@ -254,7 +255,7 @@
             for (let i = 0; i < px.length; i += 4) {
                 const r = px[i], g = px[i + 1], b = px[i + 2];
                 const max = Math.max(r, g, b), min = Math.min(r, g, b);
-                if (max < 40 || max > 245) continue;           // skip near-black/white
+                if (px[i + 3] < 128 || max < 40 || min > 245) continue;
                 const sat = max === 0 ? 0 : (max - min) / max;
                 const score = sat * (max / 255);
                 if (score > bestScore) { bestScore = score; best = [r, g, b]; }
@@ -266,12 +267,7 @@
             const hex = '#' + best.map((v) => boost(v).toString(16).padStart(2, '0')).join('');
             // Secondary: same hue, darker.
             const dim = '#' + best.map((v) => Math.round(v * 0.62).toString(16).padStart(2, '0')).join('');
-            // Remembered, because applyConfig rewrites --accent from the config on
-            // every save — without this, changing any unrelated setting snaps the
-            // colour back to the configured orange mid-track.
-            derivedAccent = { accent: hex, accent2: dim };
-            document.documentElement.style.setProperty('--accent', hex);
-            document.documentElement.style.setProperty('--accent2', dim);
+            return { accent: hex, accent2: dim };
         } catch (e) {
             // Tainted canvas should be impossible (same-origin artwork), but a
             // failure here must never break the reveal.
@@ -285,7 +281,10 @@
 
         // Truncate only when the marquee is off; otherwise let it scroll.
         if (!useMarquee && title.length > config.titleMaxLength) {
-            title = title.slice(0, config.titleMaxLength).trimEnd() + '…';
+            const chars = Array.from(title);
+            if (chars.length > config.titleMaxLength) {
+                title = chars.slice(0, config.titleMaxLength).join('').trimEnd() + '…';
+            }
         }
 
         // Text nodes only — metadata is never interpreted as HTML.
@@ -293,6 +292,7 @@
         setText(elArtist, t.artist || '');
         setText(elAlbum, t.album || '');
         elSource.textContent = t.sourceApp || '';
+        body.classList.toggle('no-source', !config.showSource || !t.sourceApp);
 
         // Collapsed mode keeps a truncated line of data under the mark. CSS does
         // the visual ellipsis; the slice is a guard against pathological lengths.
@@ -301,15 +301,14 @@
         // Marquee every line that overflows, not just the title: browser sessions
         // routinely put a whole paragraph of description in the artist field.
         // Measured after layout, so it reflects the real rendered width.
-        requestAnimationFrame(() => {
-            applyMarquee(elTitle);
-            applyMarquee(elArtist);
-            applyMarquee(elAlbum);
-        });
-
-        const showBar = config.showProgress && t.durationSeconds > 0;
-        body.classList.toggle('no-progress', !showBar);
+        requestAnimationFrame(measureLines);
+        updateTimelineVisibility();
         updateProgress();
+    }
+
+    function updateTimelineVisibility() {
+        body.classList.toggle('no-progress', !config.showProgress || !sync.duration);
+        body.classList.toggle('no-time', !config.showTime || !sync.duration);
     }
 
     // --------------------------------------------------------------- progress
@@ -348,40 +347,39 @@
     /** Change play/pause state, freezing the interpolated value at the transition
      *  so a pause does not silently accumulate elapsed time. */
     function setPlaying(playing) {
-        if (playing === sync.playing) return;
-        sync.position = currentPosition();
-        sync.at = performance.now();
-        sync.playing = playing;
+        if (playing !== sync.playing) {
+            sync.position = currentPosition();
+            sync.at = performance.now();
+            sync.playing = playing;
+        }
         body.classList.toggle('paused', !playing);
+        elKicker.textContent = playing ? 'NOW PLAYING' : 'PAUSED';
     }
 
     function updateProgress() {
         if (!track || !sync.duration) {
             elFill.style.width = '0%';
-            elElapsed.textContent = '0:00';
-            elTotal.textContent = '0:00';
             return;
         }
         const pos = currentPosition();
         elFill.style.width = (pos / sync.duration * 100).toFixed(2) + '%';
-        elElapsed.textContent = fmtTime(pos);
+        const elapsed = fmtTime(pos);
+        if (elElapsed.textContent !== elapsed) elElapsed.textContent = elapsed;
         // Elapsed / total. Showing remaining here instead reads as a wrong
         // duration, because "0:32 / 2:27" looks like a total to anyone glancing at it.
-        elTotal.textContent = fmtTime(sync.duration);
-    }
-
-    function tick() {
-        updateProgress();
-        checkLevelStaleness();
-        rafId = requestAnimationFrame(tick);
+        const total = fmtTime(sync.duration);
+        if (elTotal.textContent !== total) elTotal.textContent = total;
     }
 
     function startTicking() {
-        if (!rafId) rafId = requestAnimationFrame(tick);
+        // CSS interpolates between these updates. No need to restart a width
+        // transition on every OBS video frame.
+        if (!progressTimer) progressTimer = setInterval(updateProgress, 100);
     }
 
     function stopTicking() {
-        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        clearInterval(progressTimer);
+        progressTimer = null;
     }
 
     // ------------------------------------------------------------ audio levels
@@ -419,12 +417,14 @@
     let peakEnv = PEAK_FLOOR;
     const EXPAND = 1.6;
 
-    let levelsSeenAt = 0;
+    let levelTimer = null;
 
     function applyLevel(level, peak) {
         const v = Math.max(0, Math.min(1, typeof level === 'number' ? level : 0));
         const p = Math.max(v, Math.min(1, typeof peak === 'number' ? peak : v));
-        levelsSeenAt = performance.now();
+        // The progress loop stops at the badge, but its meter stays visible.
+        clearTimeout(levelTimer);
+        levelTimer = setTimeout(resetLevels, 1200);
         body.classList.add('audio-reactive');
 
         const raw = v * 0.7 + p * 0.3;
@@ -451,9 +451,7 @@
 
     /** If the level feed stops (OBS closed, setting turned off), hand the bars
      *  back to the CSS animation rather than leaving them frozen. */
-    function checkLevelStaleness() {
-        if (!levelsSeenAt || performance.now() - levelsSeenAt < 1200) return;
-        levelsSeenAt = 0;
+    function resetLevels() {
         body.classList.remove('audio-reactive');
         barGroups.forEach((group) => group.forEach((bar) => bar.style.removeProperty('height')));
     }
@@ -534,6 +532,8 @@
     }
 
     function hide() {
+        clearTimeout(settleTimer);
+        pendingTrack = null;
         clearTimers();
         card.classList.remove('visible', 'intro', 'enter', 'hold', 'exit', 'exit-logo', 'mini', 'collapsed', 'badge-cycle', 'word-on', 'badge-dropped');
         setBadgeMark();
@@ -571,29 +571,29 @@
 
     /** Settle into hold once the reveal finishes, then schedule the exit. */
     function afterEnter() {
-        phaseTimer = setTimeout(() => {
-            // Swap to the settled state so no `both`-filled animation is left
-            // pinning the element when we later start the exit.
-            card.classList.remove('enter');
-            card.classList.add('hold');
+        phaseTimer = setTimeout(() => rest(false), ENTER_MS / speed());
+    }
 
-            if (config.alwaysVisible && !config.compactMode) return; // stay open
-
-            holdTimer = setTimeout(() => {
-                if (!config.compactMode) { retract(); return; }
-
-                // Stage two: collapse into the persistent strip.
-                card.classList.remove('hold');
-                card.classList.add('mini');
-
-                // Stage three, optional: keep going on to the badge (or away
-                // entirely) after the strip has had its turn. miniSeconds 0 means
-                // the strip is the final resting state.
-                if (config.miniSeconds > 0 && !config.alwaysVisible) {
-                    holdTimer = setTimeout(retract, config.miniSeconds * 1000);
-                }
-            }, Math.max(0, config.holdSeconds * 1000));
-        }, ENTER_MS / speed());
+    // Resuming without a reveal must still honour the configured exit timers.
+    function rest(mini) {
+        clearTimers();
+        card.classList.remove('intro', 'enter', 'exit', 'exit-logo', 'collapsed', 'word-on', 'badge-dropped');
+        card.classList.toggle('hold', !mini);
+        card.classList.toggle('mini', mini);
+        show();
+        if (mini) {
+            if (config.miniSeconds > 0 && !config.alwaysVisible) {
+                holdTimer = setTimeout(retract, config.miniSeconds * 1000);
+            }
+        } else {
+            card.style.setProperty('--full-height', card.offsetHeight + 'px');
+            if (config.compactMode || !config.alwaysVisible) {
+                holdTimer = setTimeout(() => {
+                    if (config.compactMode) rest(true);
+                    else retract();
+                }, config.holdSeconds * 1000);
+            }
+        }
     }
 
     function retract() {
@@ -622,28 +622,30 @@
     }
 
     /** A track change arrived — debounce, preload art, then animate. */
-    function queueTrack(t) {
+    function queueTrack(message) {
+        const t = { ...message };
         pendingTrack = t;
         clearTimeout(settleTimer);
         // Metadata often arrives in two steps (title first, artist a beat later),
         // so wait for it to stop moving before committing to an animation.
         settleTimer = setTimeout(async () => {
-            const t2 = pendingTrack;
-            if (!t2) return;
-            track = t2;
+            const img = await preloadArt(t.artworkUrl);
+            // A skip, stop or disconnect can arrive during image decoding.
+            if (pendingTrack !== t) return;
+            pendingTrack = null;
+            track = t;
             sync = {
-                position: t2.positionSeconds || 0,
-                duration: t2.durationSeconds || 0,
+                position: t.positionSeconds || 0,
+                duration: t.durationSeconds || 0,
                 at: performance.now(),
-                playing: t2.playbackStatus === 'playing'
+                playing: t.playbackStatus === 'playing'
             };
-            body.classList.toggle('paused', t2.playbackStatus !== 'playing');
+            setPlaying(sync.playing);
+            setArt(img);
+            lines.forEach((line) => wrapOf(line).classList.remove('scrolling'));
+            render(t);
 
-            const src = await preloadArt(t2.artworkUrl);
-            setArt(src);
-            render(t2);
-
-            if (t2.playbackStatus !== 'playing' && !config.showWhenPaused) {
+            if (!sync.playing && !config.showWhenPaused) {
                 hide();
                 return;
             }
@@ -656,6 +658,20 @@
     function handle(msg) {
         lastMessage = msg.type;
 
+        if (msg.type === 'playbackChanged' && msg.playbackStatus === 'stopped') {
+            hide();
+            track = null;
+            return;
+        }
+        // Timeline and playback events during the metadata debounce belong to
+        // the incoming track, even if the previous card is still on screen.
+        if (pendingTrack && (msg.type === 'timeline' || msg.type === 'playbackChanged')) {
+            if (msg.playbackStatus) pendingTrack.playbackStatus = msg.playbackStatus;
+            if (msg.durationSeconds) pendingTrack.durationSeconds = msg.durationSeconds;
+            if (typeof msg.positionSeconds === 'number') pendingTrack.positionSeconds = msg.positionSeconds;
+            return;
+        }
+
         switch (msg.type) {
             case 'configChanged':
                 applyConfig(msg.config);
@@ -664,6 +680,7 @@
             case 'state':
             case 'trackChanged': {
                 if (!msg.title) { track = null; hide(); break; }
+                if (msg.type === 'state' && pendingTrack && pendingTrack.trackId === msg.trackId) break;
 
                 const isNew = !track || msg.trackId !== track.trackId;
                 if (msg.type === 'trackChanged' || isNew) {
@@ -676,6 +693,7 @@
                     // start; adopting it is what made elapsed reset on a timer.
                     track = Object.assign({}, track, msg);
                     if (msg.durationSeconds) sync.duration = msg.durationSeconds;
+                    updateTimelineVisibility();
                     setPlaying(msg.playbackStatus === 'playing');
                 }
                 break;
@@ -684,6 +702,7 @@
             case 'playbackChanged': {
                 if (!track) break;
                 const wasPlaying = sync.playing;
+                track.playbackStatus = msg.playbackStatus;
                 setPlaying(msg.playbackStatus === 'playing');
                 // A real play/pause edge is one of the few moments an app does
                 // refresh its published position, so trust it here.
@@ -693,7 +712,7 @@
                 }
                 if (msg.durationSeconds) sync.duration = msg.durationSeconds;
 
-                if (msg.playbackStatus === 'stopped') { hide(); track = null; break; }
+                updateTimelineVisibility();
 
                 if (!sync.playing && !config.showWhenPaused) {
                     hide();
@@ -701,11 +720,9 @@
                     const pausedFor = msg.resumedAfterPauseSeconds || 0;
                     if (config.retriggerOnResume && pausedFor >= config.minPauseSeconds) {
                         play();   // long enough pause to be worth re-announcing
-                    } else {
+                    } else if (!card.classList.contains('visible')) {
                         // Short pause: come back without replaying the reveal.
-                        show();
-                        if (config.compactMode) card.classList.add('mini');
-                        else card.classList.add('hold');
+                        rest(config.compactMode);
                     }
                 }
                 break;
@@ -718,7 +735,7 @@
                 anchor(msg.positionSeconds, msg.durationSeconds);
                 track.positionSeconds = sync.position;
                 track.durationSeconds = sync.duration;
-                body.classList.toggle('no-progress', !(config.showProgress && sync.duration > 0));
+                updateTimelineVisibility();
                 break;
 
             case 'show':
@@ -773,6 +790,7 @@
             wsRef = null;
             // Quietly disappear — never show a disconnected state on stream.
             hide();
+            track = null;
             setTimeout(connect, backoff);
             backoff = Math.min(backoff * 2, 15000);
             debug();
@@ -816,7 +834,18 @@
         handle(msg);
     });
 
-    if (!pluginHosted) {
+    // Keep the standalone demo independent of any live session. Browsers give
+    // two file: pages separate origins, so preview.html cannot read this frame's
+    // window.TRAX directly when opened from disk.
+    const demo = window.parent !== window && location.hash === '#preview';
+    if (demo) {
+        window.addEventListener('message', (ev) => {
+            if (ev.source !== window.parent || (ev.origin !== location.origin &&
+                !(location.protocol === 'file:' && ev.origin === 'null'))) return;
+            const msg = ev.data;
+            if (msg && (config || msg.type === 'configChanged')) handle(msg);
+        });
+    } else if (!pluginHosted) {
         // Config arrives over WS on connect, but fetch it too so ?preview pages and
         // a first paint before the socket opens are not unstyled.
         fetch('/api/config')
@@ -827,7 +856,6 @@
         connect();
     }
 
-    // Expose a minimal hook for preview.html, which drives the same code path
-    // with fake messages and no backend.
+    // The browser tests drive the same code paths with no media session.
     window.TRAX = { handle, applyConfig, play, hide };
 })();

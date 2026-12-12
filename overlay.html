@@ -20,9 +20,6 @@
             <i></i><i></i><i></i><i></i><i></i>
         </div>
 
-        <!-- What the card collapses into when exitStyle is "logo": the panel
-             slides out to the left and leaves this angled speaker tile behind.
-             Swap the mark for your own art with the "Badge image" setting. -->
         <!-- What the card collapses into when exitStyle is "logo": the slashes
              and bars read as an "M", with the track title tucked underneath. -->
         <div class="badge" aria-hidden="true">
@@ -69,7 +66,28 @@
                     <div class="art">
                         <img class="art-layer" alt="">
                         <img class="art-layer" alt="">
-                        <div class="art-fallback">&#9834;</div>
+                        <div class="art-fallback" aria-hidden="true">
+                            <svg viewBox="0 0 100 100">
+                                <defs>
+                                    <linearGradient id="sleeve" x2="0.4" y2="1">
+                                        <stop stop-color="var(--accent)"/>
+                                        <stop offset="1" stop-color="var(--accent2)"/>
+                                    </linearGradient>
+                                    <linearGradient id="vinyl" x2=".7" y2="1">
+                                        <stop stop-color="#101118"/>
+                                        <stop offset=".36" stop-color="#474956"/>
+                                        <stop offset=".51" stop-color="#11121a"/>
+                                        <stop offset="1" stop-color="#050609"/>
+                                    </linearGradient>
+                                </defs>
+                                <path fill="url(#sleeve)" d="M0 0h100v100H0z"/>
+                                <path fill="#000" opacity=".22" d="M0 75 72 0h8L0 85zm0 16L88 0h20L8 100H0zm30 9 70-73v13l-57 60z"/>
+                                <circle cx="50" cy="50" r="42" fill="url(#vinyl)" stroke="#101116" stroke-width="3"/>
+                                <path fill="none" stroke="#fff" stroke-opacity=".18" d="M50 10a40 40 0 1 0 .1 0M50 15a35 35 0 1 0 .1 0M50 19a31 31 0 1 0 .1 0M50 23a27 27 0 1 0 .1 0"/>
+                                <circle cx="50" cy="50" r="21" fill="url(#sleeve)"/>
+                                <path fill="#fff" d="M44 42l17-4v18a5 4 0 1 1-3-3.7v-8l-11 2.6v12a5 4 0 1 1-3-3.7z"/>
+                            </svg>
+                        </div>
                         <div class="art-sheen"></div>
                     </div>
 

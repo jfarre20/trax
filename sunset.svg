@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 540" width="960" height="540">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#12182f"/><stop offset=".36" stop-color="#473e64"/>
+      <stop offset=".68" stop-color="#d46266"/><stop offset=".9" stop-color="#ff9756"/><stop offset="1" stop-color="#ffdb7b"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#ffb038"/><stop offset=".45" stop-color="#ff7140" stop-opacity=".6"/><stop offset="1" stop-color="#ff5146" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fffad6"/><stop offset=".4" stop-color="#ffda78"/><stop offset="1" stop-color="#ff5633"/>
+    </linearGradient>
+    <linearGradient id="road" x2="0" y2="1">
+      <stop stop-color="#86566a"/><stop offset=".15" stop-color="#3d3146"/><stop offset=".52" stop-color="#1d1d2e"/><stop offset="1" stop-color="#0d101a"/>
+    </linearGradient>
+    <linearGradient id="reflection">
+      <stop stop-color="#ef5631" stop-opacity="0"/><stop offset=".55" stop-color="#f98b62" stop-opacity=".46"/><stop offset="1" stop-color="#ff8058" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="disc"><circle cx="576" cy="239" r="99"/></clipPath>
+    <pattern id="windows" width="21" height="24" patternUnits="userSpaceOnUse">
+      <path fill="#ffa768" d="M0 0h6v2H0zM7 12h3v2H7zM14 12h3v2h-3zM14 18h3v2h-3z"/>
+      <path fill="#8a81a4" d="M14 6h4v2h-4zM0 18h3v2H0z"/>
+    </pattern>
+    <g id="tower">
+      <path fill="#201d36" d="M0 0V-103h6v-7h14v7h6V0z"/>
+      <path fill="url(#windows)" opacity=".62" d="M2-98h21V0H2z"/>
+      <path stroke="#fc8653" d="M26 0v-103"/>
+    </g>
+    <g id="block">
+      <use xlink:href="#tower" transform="translate(3 0) scale(1 .78)"/>
+      <use xlink:href="#tower" transform="translate(34 0) scale(.74 1.23)"/>
+      <use xlink:href="#tower" transform="translate(47 0) scale(1.2 .55)"/>
+      <path fill="#15172a" d="M67 0v-125l25-16V0zM82-133v-24h2v24zM89 0v-56h27V0z"/>
+      <path stroke="#96505c" stroke-width="2" d="M72-118V0m5-120V0m5-123V0"/>
+      <path fill="url(#windows)" d="M92-52h21V0H92z"/>
+      <circle cx="83" cy="-157" r="1.8" fill="#ff4641"/>
+    </g>
+    <g id="lamp">
+      <path fill="#17172b" d="M-4 0v-212l16-15h57v4H14l-12 13L5 0z"/>
+      <path stroke="#ffb868" stroke-width="11" opacity=".16" d="M41-222h29"/>
+      <path stroke="#fff3b9" stroke-width="4" d="M41-222h29"/>
+    </g>
+    <g id="lamps">
+      <use xlink:href="#lamp" transform="translate(-362 47)"/>
+      <use xlink:href="#lamp" transform="translate(-204 26) scale(.56)"/>
+      <use xlink:href="#lamp" transform="translate(-119 15) scale(.33)"/>
+      <use xlink:href="#lamp" transform="translate(-72 9) scale(.2)"/>
+      <use xlink:href="#lamp" transform="translate(-43 6) scale(.12)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h960v332H0z"/>
+  <circle fill="url(#light)" cx="576" cy="254" r="253"/>
+  <g fill="#ffb194" opacity=".44">
+    <path d="M0 107l352 39-248-20 118 19L0 125zm960-30-301 57 195-33-95 23 201-33zM269 181l212 17-140-6z"/>
+    <path d="m663 174 297-46v14zm-249-54 95 12-131-10zM5 144l358 36L0 158z"/>
+  </g>
+  <g fill="#ffecd7">
+    <path d="m286 76 112-45-103 44zM346 66l25-9-22 9z"/>
+    <circle cx="158" cy="52" r="1.3"/><circle cx="61" cy="115" r="1"/><circle cx="488" cy="91" r="1"/>
+    <circle cx="654" cy="47" r="1.3"/><circle cx="683" cy="93" r="1"/><circle cx="837" cy="37" r="1"/>
+  </g>
+  <path clip-path="url(#disc)" fill="url(#sun)" d="M470 139h211v77H470zm0 79h211v14H470zm0 17h211v12H470zm0 16h211v11H470zm0 16h211v10H470zm0 16h211v8H470zm0 16h211v7H470z"/>
+  <path fill="#a44856" d="M0 275l161-64 80 29 85-19 104 43 38-8 68 33 80-16 103-45 45 7 85-52 111 24v125H0z"/>
+  <path fill="#57324d" d="m0 211 150 37 119-5 93 30 60-4 80 26 116-1 109-33 53 10 180-57v119H0z"/>
+  <g opacity=".7">
+    <use xlink:href="#block" transform="translate(305 326) scale(.75 .6)"/>
+    <use xlink:href="#block" transform="translate(385 326) scale(.6 .42)"/>
+    <use xlink:href="#block" transform="translate(451 326) scale(.57 .24)"/>
+    <use xlink:href="#block" transform="translate(741 326) scale(-.77 .57)"/>
+  </g>
+  <use xlink:href="#block" transform="translate(155 332) scale(1.32 .97)"/>
+  <use xlink:href="#block" transform="translate(0 339) scale(1.45 1.59)"/>
+  <use xlink:href="#block" transform="translate(850 333) scale(-1.04 .85)"/>
+  <use xlink:href="#block" transform="translate(969 333) scale(-1.13 1.55)"/>
+  <path fill="url(#road)" d="M0 317h960v223H0z"/>
+  <path fill="url(#reflection)" d="M546 317h60l110 223H387z"/>
+  <use xlink:href="#lamps" transform="translate(576 317)"/>
+  <use xlink:href="#lamps" transform="translate(576 317) scale(-1 1)"/>
+  <path fill="#101323" d="M0 282l561 36L0 420zm960 10-371 26 371 71z"/>
+  <path fill="#64394b" d="m0 315 557 4L0 342zm960 1-358 3 358 18z"/>
+  <path fill="#f95038" d="m0 351 530-31L0 360zm960-8-350-23 350 29z"/>
+  <path fill="#ffe3ad" d="m0 359 385-27L0 363zm960-10-279-23 279 26z"/>
+  <path fill="#f68852" d="m0 418 567-101L0 429zm960-31-375-70 375 80z"/>
+  <path fill="#b6a5aa" d="m190 540 146-88h15l-123 88zm191-113 87-51h7l-80 51zm109-64 38-20h3l-35 20zm270 177-61-73h15l75 73zm-82-97-46-59h7l52 59zm-54-71-24-29h3l27 29z"/>
+  <path fill="#080c18" opacity=".45" d="m0 479 392-108L0 494zm331 61 168-159-149 159zm629-76L730 376l230 80z"/>
+</svg>

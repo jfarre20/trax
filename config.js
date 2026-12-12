@@ -24,7 +24,7 @@
         ['layout', 'maxWidth', 'Maximum width', 'range', { min: 260, max: 1200, step: 10, unit: 'px' }],
 
         ['timing', 'holdSeconds', 'Show for', 'range', { min: 1, max: 30, step: 0.5, unit: 's', hint: 'How long the full card stays up after a track change.' }],
-        ['timing', 'alwaysVisible', 'Show always', 'check', { hint: 'Never hide the card at all. Ignored when mini mode is on.' }],
+        ['timing', 'alwaysVisible', 'Show always', 'check', { hint: 'Keep the full card or mini strip on screen.' }],
         ['timing', 'compactMode', 'Collapse to mini strip', 'check', { hint: 'After the hold, shrink to a compact strip and stay. Expands again on the next track.' }],
         ['timing', 'collapseDirection', 'Collapse direction', 'select', { options: ['down', 'up'], hint: '"down" keeps the full card’s bottom edge fixed. "up" keeps its top edge fixed.' }],
         ['timing', 'miniSeconds', 'Then collapse after', 'range', { min: 0, max: 60, step: 0.5, unit: 's', hint: 'Only with the mini strip. 0 = stay in mini. Otherwise it collapses on to "When hiding" after this long.' }],
@@ -37,7 +37,7 @@
         ['timing', 'badgeDropDelay', 'Badge drops after', 'range', { min: 0, max: 20, step: 0.5, unit: 's', hint: 'How long the badge sits in place before sliding down.' }],
         ['timing', 'badgeTitle', 'Show title on the badge', 'check', { hint: 'Keeps a truncated track title under the collapsed logo.' }],
         ['timing', 'logoUrl', 'Badge image', 'text', { hint: 'Optional. Relative filename next to the overlay, e.g. "assets/logo.png". Overrides the mark.' }],
-        ['timing', 'animSpeed', 'Animation speed', 'range', { min: 0.4, max: 3, step: 0.05, unit: '×', hint: 'Higher is faster. 1× is a ~880 ms reveal.' }],
+        ['timing', 'animSpeed', 'Animation speed', 'range', { min: 0.4, max: 3, step: 0.05, unit: '×', hint: 'At 1× the card opens in about a second.' }],
         ['timing', 'showWhenPaused', 'Stay visible when paused', 'check'],
         ['timing', 'retriggerOnResume', 'Replay on resume', 'check'],
         ['timing', 'minPauseSeconds', 'Minimum pause before replay', 'range', { min: 0, max: 300, step: 5, unit: 's' }],
@@ -57,7 +57,6 @@
         ['look', 'artAccent', 'Derive accents from artwork', 'check', { hint: 'Overrides the colours above while art is available.' }],
         ['look', 'opaqueBackground', 'Keep background opaque', 'check', { hint: 'Keep the music card solid. Uncheck to use Panel opacity.' }],
         ['look', 'panelOpacity', 'Panel opacity', 'range', { min: 0.1, max: 1, step: 0.02, hint: 'Used when Keep background opaque is unchecked.' }],
-        ['look', 'blur', 'Blur strength', 'range', { min: 0, max: 24, step: 1, unit: 'px' }],
         ['look', 'scanlines', 'Scanline intensity', 'range', { min: 0, max: 1, step: 0.02 }],
         ['look', 'noise', 'CRT noise intensity', 'range', { min: 0, max: 0.5, step: 0.01 }],
         ['look', 'shake', 'UI shake strength', 'range', { min: 0, max: 3, step: 0.1, unit: '×' }],
@@ -76,6 +75,7 @@
     ];
 
     let config = null;
+    let revision = 0;
     let saveTimer = null;
     const inputs = {};
 
@@ -114,7 +114,7 @@
             opts.options.forEach((o) => {
                 const opt = document.createElement('option');
                 opt.value = o;
-                opt.textContent = o;
+                opt.textContent = o === 'eq' ? 'Equalizer' : o[0].toUpperCase() + o.slice(1).replace('-', ' ');
                 input.appendChild(opt);
             });
         } else if (type === 'range') {
@@ -131,7 +131,7 @@
             input.type = 'color';
         } else {
             input = document.createElement('input');
-            input.type = 'text';
+            input.type = key === 'obsPassword' ? 'password' : 'text';
         }
 
         input.id = 'f-' + key;
@@ -144,7 +144,9 @@
 
         const evt = (type === 'text') ? 'input' : (type === 'range' ? 'input' : 'change');
         input.addEventListener(evt, () => {
+            if (!config) return;
             collect(key);
+            revision++;
             if (readout) readout.textContent = fmt(key);
             // Ranges and text fire per keystroke/drag; debounce the write.
             scheduleSave(type === 'range' || type === 'text' ? 220 : 0);
@@ -157,7 +159,7 @@
         const unit = f.opts.unit || '';
         const step = parseFloat(f.opts.step);
         const decimals = step < 1 ? (String(step).split('.')[1] || '').length : 0;
-        return (typeof v === 'number' ? v.toFixed(decimals) : v) + unit;
+        return (typeof v === 'number' ? v.toFixed(decimals) : v) + (unit === 'px' ? ' px' : unit);
     }
 
     /** Read one control into `config`. */
@@ -190,22 +192,25 @@
         saveTimer = setTimeout(save, delay);
     }
 
-    function save() {
-        fetch('/api/config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(config)
-        })
-            .then((r) => r.json())
-            .then((saved) => {
-                if (saved.error) return showToast('Save failed: ' + saved.error);
-                // The server clamps values; adopt its answer so the UI cannot
-                // drift from what is actually stored.
+    let saving = false;
+    async function save() {
+        if (saving) return;
+        saving = true;
+        const sent = revision;
+        try {
+            const saved = await post('/api/config', config);
+            if (sent === revision) {
                 config = saved;
                 fill();
                 showToast('Saved');
-            })
-            .catch((e) => showToast('Save failed: ' + e.message));
+            }
+        } catch (e) {
+            showToast('Save failed: ' + e.message);
+        } finally {
+            // An edit made during this request must win over its response.
+            if (sent !== revision) scheduleSave(220);
+            saving = false;
+        }
     }
 
     let toastTimer = null;
@@ -246,45 +251,63 @@
         })
     };
 
-    let paused = false;
-
-    function post(path, body) {
-        return fetch(path, {
+    async function post(path, body) {
+        const response = await fetch(path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body || {})
-        }).then((r) => r.json());
+        });
+        const result = await response.json();
+        if (!response.ok || result.error) throw new Error(result.error || response.statusText);
+        return result;
     }
 
-    document.addEventListener('click', (e) => {
-        const btn = e.target.closest('button');
-        if (!btn) return;
-
+    async function command(btn) {
         if (btn.dataset.test) {
-            const kind = btn.dataset.test;
-            if (TESTS[kind]) {
-                paused = false;
-                post('/api/test', TESTS[kind]()).then(() => showToast('Sent: ' + kind));
-            } else if (kind === 'playpause') {
-                paused = !paused;
-                post('/api/send', {
-                    type: 'playbackChanged',
-                    playbackStatus: paused ? 'paused' : 'playing',
-                    resumedAfterPauseSeconds: paused ? 0 : 999,
-                    timestamp: new Date().toISOString()
-                }).then(() => showToast(paused ? 'Paused' : 'Playing'));
-            } else if (kind === 'half') {
-                const dur = 244;
-                post('/api/send', {
-                    type: 'timeline', positionSeconds: dur / 2, durationSeconds: dur,
-                    timestamp: new Date().toISOString()
-                }).then(() => showToast('Progress → 50% (no replay)'));
+            if (btn.dataset.test === 'sample') {
+                const sample = TESTS[$('#sample').value]();
+                if (sample.artworkUrl !== '') {
+                    // Reuse the scene as a square cover so artwork and accent
+                    // tests work offline and exercise the real artwork cache.
+                    const image = new Image();
+                    image.src = 'sunset.svg';
+                    await image.decode();
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 240;
+                    canvas.getContext('2d').drawImage(image, 306, 0, 540, 540, 0, 0, 240, 240);
+                    const art = await post('/api/artwork', { data: canvas.toDataURL() });
+                    sample.artworkUrl = art.url;
+                }
+                await post('/api/test', sample);
+                showToast('Test track sent');
+            } else {
+                const current = await fetch('/api/now-playing').then((r) => r.json());
+                if (!current.title || current.playbackStatus === 'stopped') return showToast('Send a test track first');
+                const timestamp = new Date().toISOString();
+                if (btn.dataset.test === 'playpause') {
+                    const pause = current.playbackStatus === 'playing';
+                    await post('/api/send', {
+                        type: 'playbackChanged', positionSeconds: current.positionSeconds,
+                        playbackStatus: pause ? 'paused' : 'playing',
+                        resumedAfterPauseSeconds: pause ? 0 : 999, timestamp
+                    });
+                    showToast(pause ? 'Paused' : 'Playing');
+                } else {
+                    if (!current.durationSeconds) return showToast('Track duration unavailable');
+                    await post('/api/send', { type: 'timeline', positionSeconds: current.durationSeconds / 2, timestamp });
+                    showToast('Jumped to 50%');
+                }
             }
+            refreshStatus();
         }
 
         if (btn.dataset.cmd) {
-            post('/api/command', { command: btn.dataset.cmd })
-                .then(() => showToast('Command: ' + btn.dataset.cmd));
+            await post('/api/command', { command: btn.dataset.cmd });
+            showToast('Command sent');
+        }
+        if (btn.dataset.act === 'copy') {
+            await navigator.clipboard.writeText($('#overlay-url').textContent);
+            showToast('Source URL copied');
         }
 
         if (btn.dataset.act === 'reload') {
@@ -292,25 +315,35 @@
             showToast('Preview reloaded');
         }
         if (btn.dataset.act === 'scene') {
-            $('#scene').classList.toggle('plain');
+            btn.setAttribute('aria-pressed', $('#scene').classList.toggle('plain'));
         }
+    }
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (btn) command(btn).catch((err) => showToast(err.message));
     });
 
     // ------------------------------------------------------------------ status
     function refreshStatus() {
         fetch('/api/health').then((r) => r.json()).then((h) => {
-            statusEl.innerHTML = 'server <b>up</b> · poller <b class="' + (h.poller ? '' : 'bad') + '">'
-                + (h.poller ? 'reporting' : 'no data') + '</b> · <b>' + h.clients + '</b> client'
+            statusEl.innerHTML = '<b>● Online</b> &nbsp; · &nbsp; '
+                + (h.poller ? 'Media connected' : 'Waiting for media') + ' &nbsp; · &nbsp; ' + h.clients + ' client'
                 + (h.clients === 1 ? '' : 's');
         }).catch(() => {
-            statusEl.innerHTML = 'server <b class="bad">down</b>';
+            statusEl.innerHTML = '<b class="bad">● Offline</b>';
         });
 
         fetch('/api/now-playing').then((r) => r.json()).then((s) => {
-            npEl.textContent = s.title
-                ? `${s.title}\n${s.artist || '—'}${s.album ? '\n' + s.album : ''}\n${s.sourceApp || '?'} · ${s.playbackStatus} · ${Math.round(s.positionSeconds)}s / ${Math.round(s.durationSeconds)}s`
-                : 'Nothing playing.';
-            npEl.style.whiteSpace = 'pre-line';
+            if (!s.title || s.playbackStatus === 'stopped') {
+                npEl.textContent = 'Play music or send a test track to see the overlay.';
+                return;
+            }
+            const title = document.createElement('strong');
+            title.textContent = [s.title, s.artist].filter(Boolean).join(' — ');
+            const time = (n) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0');
+            const progress = s.durationSeconds ? time(s.positionSeconds) + ' / ' + time(s.durationSeconds) : '';
+            npEl.replaceChildren(title, [s.album, s.sourceApp, s.playbackStatus, progress].filter(Boolean).join(' · '));
         }).catch(() => { npEl.textContent = '—'; });
 
         fetch('/api/sessions').then((r) => r.json()).then((d) => {

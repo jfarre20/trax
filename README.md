@@ -126,8 +126,8 @@ depend on each app's version and settings. Some players, including foobar2000,
 may need a media-control component.
 
 If Windows does not show a track in its media controls, TRAX cannot read it.
-Missing artwork uses a music-note fallback, and missing duration hides the
-progress bar. Use **Follow this app** if multiple players are active.
+Missing artwork uses a vinyl record in your accent colors. Tracks with no
+duration hide the progress bar and times. Use **Follow this app** if multiple players are active.
 
 ## Troubleshooting
 

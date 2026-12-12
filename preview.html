@@ -2,42 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRAX — Standalone Preview</title>
 <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f13; font: 13px Segoe UI, sans-serif; }
-    /* A mock scene so the card can be judged against something, plus a
-       checkerboard to make transparency obvious. */
     #scene {
         position: fixed;
         inset: 0;
-        background-image:
-            linear-gradient(135deg, rgba(255, 106, 0, 0.14), rgba(10, 14, 22, 0.94)),
-            repeating-conic-gradient(#2a2f39 0% 25%, #21252c 0% 50%);
-        background-size: auto, 34px 34px;
+        background: #15172a url("sunset.svg") center/cover;
     }
     #frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
     #bar {
         position: fixed; top: 0; left: 0; right: 0; z-index: 5;
         display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
-        padding: 9px 14px; background: rgba(0, 0, 0, 0.72); color: #e8ebef;
+        padding: 12px 18px; background: #131419; color: #e8ebef;
     }
-    #bar strong { font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; letter-spacing: .16em; margin-right: 8px; }
-    #bar strong span { color: #ff6a00; }
+    #bar strong { font: italic 900 20px "Arial Black", sans-serif; margin-right: 8px; }
+    #bar strong span { color: #ff793d; }
     button {
-        padding: 5px 10px; background: #1e222a; color: #e8ebef;
+        padding: 7px 12px; background: #262830; color: #e8ebef; border-radius: 5px;
         border: 1px solid #2a2f39; font: inherit; font-size: 12px; cursor: pointer;
     }
     button:hover { border-color: #ff6a00; }
+    button[data-t=track] { background: #ff793d; color: #141419; font-weight: 600; }
     #bar .spacer { margin-left: auto; color: #8b939f; font-size: 12px; }
 </style>
 </head>
 <body>
 
 <div id="scene"></div>
-<iframe id="frame" src="overlay.html" title="Overlay"></iframe>
+<iframe id="frame" title="Overlay"></iframe>
 
 <div id="bar">
-    <strong>TR<span>A</span>X preview</strong>
+    <strong><span>//</span>TRAX</strong>
     <button data-t="track">New track</button>
     <button data-t="next">Next track</button>
     <button data-t="noart">No artwork</button>
@@ -45,14 +42,12 @@
     <button data-t="unicode">Unicode</button>
     <button data-t="playpause">Play / pause</button>
     <button data-t="half">Progress 50%</button>
-    <button data-t="hide">Exit</button>
-    <span class="spacer">Runs with no backend — drives the overlay directly.</span>
+    <button data-t="hide">Hide</button>
+    <span class="spacer">Standalone preview</span>
 </div>
 
 <script>
-/* This page needs no server: it reaches into the overlay iframe and calls the
- * same window.TRAX.handle() that the WebSocket would, so the animation code
- * under test is identical to production. */
+/* Demo messages stay in this iframe, even with a live OBS source connected. */
 (function () {
     const frame = document.getElementById('frame');
 
@@ -65,14 +60,26 @@
     let i = 0;
     let paused = false;
 
-    function api() {
-        return frame.contentWindow && frame.contentWindow.TRAX;
+    function send(msg) {
+        frame.contentWindow.postMessage(msg, location.protocol === 'file:' ? '*' : location.origin);
     }
 
-    function send(msg) {
-        const trax = api();
-        if (!trax) return;
-        trax.handle(Object.assign({ timestamp: new Date().toISOString() }, msg));
+    // A local cover makes the artwork and no-art tests distinct even on file:,
+    // where a canvas drawn from a neighbouring image cannot be exported.
+    function cover(index) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 200;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#17192a';
+        ctx.fillRect(0, 0, 200, 200);
+        ctx.fillStyle = ['#ff6b26', '#2fd4da', '#9770ff', '#ec2e54'][index];
+        ctx.transform(1, -.25, -.25, 1, 0, 0);
+        ctx.fillRect(-10, 74, 300, 106);
+        for (let y = 190; y < 260; y += 16) ctx.fillRect(-10, y, 300, 8);
+        ctx.fillStyle = 'white';
+        ctx.font = '900 108px Arial';
+        ctx.fillText('0' + (index + 1), 64, 165);
+        return canvas.toDataURL();
     }
 
     function track(extra) {
@@ -80,7 +87,7 @@
         send(Object.assign({
             type: 'trackChanged',
             trackId: 'preview-' + Date.now(),
-            artworkUrl: '',
+            artworkUrl: cover(i % TRACKS.length),
             playbackStatus: 'playing',
             positionSeconds: 0
         }, t));
@@ -113,17 +120,27 @@
         }
     });
 
-    // The overlay fetches /api/config on load; with no server that fails and it
-    // waits for a config that will never arrive. Supply defaults directly.
+    function start(config) {
+        // Show the complete sequence in the demo without saving any settings.
+        Object.assign(config, {
+            compactMode: true, holdSeconds: 5, miniSeconds: 3, exitStyle: 'logo',
+            badgeTitle: true, badgeDropDelay: 4, badgeDropY: 24, showTime: true, showAlbum: true
+        });
+        if (innerWidth < 700) {
+            config.offsetX = 16;
+            config.scale = (innerWidth - 32) / (config.maxWidth + 49);
+        }
+        send({ type: 'configChanged', config });
+        track();
+    }
+
     frame.addEventListener('load', () => {
-        const trax = api();
-        if (!trax) return;
         fetch('config.default.json')
             .then((r) => r.json())
-            .then((c) => { trax.applyConfig(c); setTimeout(() => track(), 400); })
+            .then(start)
             .catch(() => {
                 // Opened via file:// where fetch is blocked — inline fallback.
-                trax.applyConfig({
+                start({
                     position: 'bottom-left', offsetX: 60, offsetY: 60, scale: 1, maxWidth: 620,
                     holdSeconds: 7, animSpeed: 1, compactMode: false, alwaysVisible: false,
                     showArt: true, showArtist: true, showAlbum: true, showSource: true,
@@ -134,9 +151,9 @@
                     fontFamily: '"Bahnschrift Condensed","Arial Narrow",sans-serif',
                     artAccent: false, debug: false
                 });
-                setTimeout(() => track(), 400);
             });
     });
+    frame.src = 'overlay.html#preview';
 })();
 </script>
 </body>
